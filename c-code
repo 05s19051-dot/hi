@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>WordCrash DX - Complete Edition</title>
+<style>
+  body {
+    background: linear-gradient(135deg, #1a1a1a, #2a2a3a);
+    color:#eee;
+    font-family: "Segoe UI", sans-serif;
+    text-align:center;
+    margin:0;
+    padding:0;
+  }
+
+  h1 {
+    margin-top:20px;
+    font-size:48px;
+    letter-spacing:2px;
+    text-shadow:0 0 10px #fff, 0 0 20px #0ff;
+    animation: glow 2s infinite alternate;
+  }
+
+  @keyframes glow {
+    from { text-shadow:0 0 10px #0ff; }
+    to   { text-shadow:0 0 20px #0ff, 0 0 30px #0ff; }
+  }
+
+  .box {
+    background: rgba(30,30,40,0.85);
+    padding:20px;
+    margin:20px auto;
+    width:85%;
+    max-width:750px;
+    border:2px solid #555;
+    border-radius:15px;
+    box-shadow:0 0 15px rgba(0,0,0,0.5);
+    animation: fadeIn 0.5s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity:0; transform:translateY(10px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+
+  button {
+    padding:12px 25px;
+    margin:10px;
+    font-size:18px;
+    background: linear-gradient(135deg, #333, #555);
+    color:#eee;
+    border:1px solid #888;
+    border-radius:8px;
+    cursor:pointer;
+    transition:0.2s;
+    box-shadow:0 0 10px rgba(0,0,0,0.4);
+  }
+
+  button:hover {
+    background: linear-gradient(135deg, #555, #777);
+    transform:scale(1.05);
+    box-shadow:0 0 15px #0ff;
+  }
+
+  .word {
+    font-size:28px;
+    margin:8px;
+    display:inline-block;
+    padding:8px 15px;
+    background:#333;
+    border-radius:10px;
+    border:1px solid #666;
+    box-shadow:0 0 10px rgba(0,0,0,0.4);
+  }
+
+  textarea {
+    background:#111;
+    color:#eee;
+    border:1px solid #666;
+    border-radius:10px;
+    padding:10px;
+    font-size:16px;
+  }
+
+  #roundList, #voteList, #scoreboard {
+    text-align:left;
+    white-space:pre-wrap;
+    background:#111;
+    padding:15px;
+    border-radius:10px;
+    border:1px solid #444;
+    box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+  }
+
+  /* 巻物風 */
+  #roundList {
+    background: linear-gradient(90deg, #3a2a1a, #2a1a0a, #3a2a1a);
+    border:2px solid #8b5a2b;
+    color:#f5e6c8;
+    font-family: "Yu Mincho", serif;
+  }
+
+  /* 投票画面を光らせる */
+  #voteBox {
+    border:2px solid #0ff;
+    box-shadow:0 0 20px #0ff;
+  }
+</style>
+</head>
+<body>
+
+<h1>✨ WordCrash DX ✨</h1>
+
+<!-- ▼ モード選択 -->
+<div id="modeSelect" class="box">
+  <h2>モードを選択</h2>
+  <button onclick="selectMode('normal')">ノーマル</button>
+  <button onclick="selectMode('dx')">DX（カオス）</button>
+</div>
+<!-- ▼ プレイヤー設定 -->
+<div id="setup" class="box" style="display:none;">
+  <h2>プレイヤー人数を入力</h2>
+  <input id="playerCount" type="number" min="2" max="10" value="3">
+  <button onclick="setPlayers()">決定</button>
+
+  <div id="nameInputs"></div>
+</div>
+
+<!-- ▼ ゲーム画面 -->
+<div id="game" style="display:none;">
+
+  <div class="box">
+    <h2 style="text-shadow:0 0 10px #0ff;">現在のプレイヤー：<span id="currentPlayerName"></span></h2>
+
+    <h3>🃏 お題</h3>
+    <div id="theme" style="font-size:22px; margin-bottom:10px;"></div>
+
+    <h3>🎴 言葉カード</h3>
+    <div id="words"></div>
+
+    <button onclick="drawCards()">カードを引く</button>
+  </div>
+
+  <div class="box">
+    <h3>✍️ 文章入力</h3>
+    <textarea id="playerText" rows="4" style="width:90%;"></textarea><br>
+    <button onclick="submitText()">提出</button>
+  </div>
+
+  <div class="box">
+    <h3>📜 今ラウンドの文章一覧</h3>
+    <div id="roundList"></div>
+  </div>
+
+  <div class="box scoreboard">
+    <h3>🏆 スコアボード</h3>
+    <div id="scoreboard"></div>
+  </div>
+
+  <div id="voteBox" class="box" style="display:none;">
+    <h3 style="text-shadow:0 0 10px #0ff;">🗳 投票タイム（自分以外に1票）</h3>
+    <div id="voteList"></div>
+  </div>
+
+</div>
+<script>
+// =========================
+// モード管理
+// =========================
+let mode = "normal";
+
+function selectMode(m) {
+  mode = m;
+  document.getElementById("modeSelect").style.display = "none";
+  document.getElementById("setup").style.display = "block";
+}
+
+// =========================
+// お題（ノーマル＆DX）
+// =========================
+const themes_normal = [
+  "映画のタイトルを作れ","小説の冒頭文を書け","ニュース速報を作れ",
+  "ラブレターを書け","悪役のセリフを作れ","ヒーローの決めゼリフ",
+  "新商品のCMコピー","ありえない学校の校則","史上最悪の言い訳",
+  "絶対に行きたくない旅行先","RPGのラスボスのセリフ",
+  "VTuberの自己紹介","YouTuberの動画タイトル",
+  "新しいポケモンの説明","スポーツ漫画の必殺技名"
+];
+
+const themes_dx = [
+  "世界が終わる瞬間の一言","歴史に残る大失敗のタイトル",
+  "神様にブチギレたときのセリフ","異世界転生したけどガッカリした理由",
+  "絶対に公開してはいけない動画のタイトル","闇オークションの目玉商品紹介",
+  "禁断の呪文の名前","炎上確定のCMセリフ","闇バイトの勧誘文",
+  "タイムトラベルに失敗した理由","伝説の黒歴史ノートのタイトル"
+];
+
+// =========================
+// 言葉カード（ノーマル＆DX）
+// =========================
+const words_normal = [
+  "炎","月","星","影","夢","罠","鍵","未来","過去","運命",
+  "学校","教室","屋上","文化祭","修学旅行","勇者","魔王","天使","悪魔","竜",
+  "スマホ","Wi-Fi","通知","アカウント","動画","銀行","病院","コンビニ","カフェ","空港"
+];
+
+const words_dx = [
+  "闇","地獄","天国","バグ","黒歴史","課金","炎上","呪い","闇鍋","禁断の書",
+  "裏アカ","闇サイト","黒い箱","伝説のバグ","呪われたアプリ","異世界","宇宙人","タイムマシン"
+];
+
+// =========================
+// プレイヤー管理
+// =========================
+let players = [];
+let scores = [];
+let currentPlayer = 0;
+let roundTexts = [];
+let voteIndex = 0;
+
+// プレイヤー人数入力後、名前入力欄を生成
+function setPlayers() {
+  const count = Number(document.getElementById("playerCount").value);
+  const area = document.getElementById("nameInputs");
+  area.innerHTML = "<h3>名前を入力</h3>";
+
+  for (let i = 0; i < count; i++) {
+    area.innerHTML += `<input id="p${i}" placeholder="プレイヤー${i+1}"><br>`;
+  }
+
+  area.innerHTML += `<button onclick="startGame(${count})">ゲーム開始</button>`;
+}
+
+// ゲーム開始
+function startGame(count) {
+  players = [];
+  scores = [];
+
+  for (let i = 0; i < count; i++) {
+    const name = document.getElementById(`p${i}`).value || `プレイヤー${i+1}`;
+    players.push(name);
+    scores.push(0);
+  }
+
+  document.getElementById("setup").style.display = "none";
+  document.getElementById("game").style.display = "block";
+
+  currentPlayer = 0;
+  roundTexts = [];
+
+  updatePlayerDisplay();
+  updateScoreboard();
+  drawCards();
+}
+
+// =========================
+// カード生成
+// =========================
+function drawCards() {
+  const themeList = mode === "normal" ? themes_normal : themes_dx;
+  const wordList = mode === "normal" ? words_normal : words_dx;
+
+  const theme = themeList[Math.floor(Math.random() * themeList.length)];
+  const w1 = wordList[Math.floor(Math.random() * wordList.length)];
+  const w2 = wordList[Math.floor(Math.random() * wordList.length)];
+  const w3 = wordList[Math.floor(Math.random() * wordList.length)];
+
+  document.getElementById("theme").textContent = theme;
+  document.getElementById("words").innerHTML =
+    `<span class="word">${w1}</span>
+     <span class="word">${w2}</span>
+     <span class="word">${w3}</span>`;
+}
+
+// =========================
+// ターン管理
+// =========================
+function updatePlayerDisplay() {
+  document.getElementById("currentPlayerName").textContent = players[currentPlayer];
+}
+
+// =========================
+// 文章提出
+// =========================
+function submitText() {
+  const text = document.getElementById("playerText").value.trim();
+  if (text === "") return;
+
+  roundTexts.push({ name: players[currentPlayer], text });
+
+  // 巻物風の一覧に追加
+  const list = document.getElementById("roundList");
+  list.textContent += `${players[currentPlayer]}：\n${text}\n\n`;
+
+  document.getElementById("playerText").value = "";
+
+  currentPlayer++;
+
+  if (currentPlayer >= players.length) {
+    showVoteScreen();
+  } else {
+    updatePlayerDisplay();
+    drawCards();
+  }
+}
+
+// =========================
+// 投票画面（自分以外に投票）
+// =========================
+function showVoteScreen() {
+  document.getElementById("voteBox").style.display = "block";
+
+  voteIndex = 0;
+  showVoteForPlayer();
+}
+
+function showVoteForPlayer() {
+  const voter = players[voteIndex];
+
+  let html = `<h3>${voter} の投票</h3>`;
+
+  roundTexts.forEach((rt, i) => {
+    if (rt.name !== voter) {
+      html += `<button onclick="vote(${i})">${rt.name} に投票</button><br>`;
+    }
+  });
+
+  document.getElementById("voteList").innerHTML = html;
+}
+
+// =========================
+// 投票処理
+// =========================
+function vote(index) {
+  scores[index] += 1;
+
+  voteIndex++;
+
+  if (voteIndex >= players.length) {
+    endRound();
+  } else {
+    showVoteForPlayer();
+  }
+}
+
+// =========================
+// ラウンド終了
+// =========================
+function endRound() {
+  updateScoreboard();
+
+  roundTexts = [];
+  currentPlayer = 0;
+
+  document.getElementById("voteBox").style.display = "none";
+  document.getElementById("roundList").textContent = "";
+
+  updatePlayerDisplay();
+  drawCards();
+}
+
+// =========================
+// スコアボード更新
+// =========================
+function updateScoreboard() {
+  let html = "";
+  for (let i = 0; i < players.length; i++) {
+    html += `${players[i]}：${scores[i]} 点\n`;
+  }
+  document.getElementById("scoreboard").textContent = html;
+}
+</script>
+
+</body>
+</html>
